@@ -238,6 +238,7 @@ void MainWindow::saveTasks()
 void MainWindow::loadSettings()
 {
     QSettings settings("TodoList", "TodoListApp");
+    bool hasLaunchedBefore = settings.value("hasLaunchedBefore", false).toBool();
     
     m_autoMode = settings.value("autoMode", false).toBool();
     m_autoShowInterval = settings.value("autoShowInterval", 30).toInt();
@@ -260,6 +261,12 @@ void MainWindow::loadSettings()
     // 恢复窗口位置和大小
     restoreGeometry(settings.value("geometry").toByteArray());
     restoreState(settings.value("windowState").toByteArray());
+
+    // 首次启动时默认显示待办任务
+    if (!hasLaunchedBefore) {
+        m_taskModel->setFilterStatus(TaskItem::Todo);
+        settings.setValue("hasLaunchedBefore", true);
+    }
 }
 
 void MainWindow::saveSettings()
