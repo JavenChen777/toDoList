@@ -115,7 +115,7 @@ void MainWindow::setupUi()
     ui->mainToolBar->setIconSize(QSize(24, 24));
     
     // 默认不显示已完成任务
-    m_taskModel->clearFilter();
+    m_taskModel->setFilterStatus(TaskItem::Todo);
 }
 
 void MainWindow::setupConnections()
@@ -238,7 +238,6 @@ void MainWindow::saveTasks()
 void MainWindow::loadSettings()
 {
     QSettings settings("TodoList", "TodoListApp");
-    bool hasLaunchedBefore = settings.value("hasLaunchedBefore", false).toBool();
     
     m_autoMode = settings.value("autoMode", false).toBool();
     m_autoShowInterval = settings.value("autoShowInterval", 30).toInt();
@@ -261,12 +260,6 @@ void MainWindow::loadSettings()
     // 恢复窗口位置和大小
     restoreGeometry(settings.value("geometry").toByteArray());
     restoreState(settings.value("windowState").toByteArray());
-
-    // 首次启动时默认显示待办任务
-    if (!hasLaunchedBefore) {
-        m_taskModel->setFilterStatus(TaskItem::Todo);
-        settings.setValue("hasLaunchedBefore", true);
-    }
 }
 
 void MainWindow::saveSettings()
