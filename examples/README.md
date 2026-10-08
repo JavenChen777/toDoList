@@ -4,6 +4,15 @@
 
 ## 文件说明
 
+### publish_inbox_task.ps1
+
+将远程程序生成的待办发布到同步盘收件目录，不要求本机 TodoList 在线。固定 `SourceId` 支持重复发布；每个任务一个 JSON 文件，采用临时文件写入后重命名。完整配置和协议见 [同步盘远程待办导入](../docs/MAIL_INBOX.md)。
+
+```powershell
+.\publish_inbox_task.ps1 -InboxPath 'D:\CompanyDrive\TodoListInbox' `
+    -SourceId 'mailbox/message-001/task-001' -Title '提交项目报告' -Priority 4
+```
+
 ### send_task.ps1
 PowerShell 脚本，演示如何通过命名管道发送任务。
 

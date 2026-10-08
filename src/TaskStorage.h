@@ -3,6 +3,7 @@
 
 #include <QString>
 #include <QList>
+#include <QSet>
 #include "TaskItem.h"
 
 /**
@@ -22,6 +23,9 @@ public:
 
     // 保存和加载任务
     bool saveTasks(const QList<TaskItem>& tasks);
+    bool saveImportedTasks(const QList<TaskItem>& tasks, const QSet<QString>& sourceIds);
+    QSet<QString> importedIds() const { return m_importedIds; }
+    bool isWritable() const { return !m_loadFailed; }
     QList<TaskItem> loadTasks();
     
     // 安全加载（失败时不返回空列表）
@@ -46,7 +50,11 @@ private:
     QString m_filePath;
     QString m_lastError;
     int m_nextId;
+    QSet<QString> m_importedIds;
+    bool m_loadFailed = false;
 
+    bool saveDocument(const QList<TaskItem>& tasks, const QSet<QString>& sourceIds);
+    bool readImportedIds(const QJsonObject& root);
     void updateNextId(const QList<TaskItem>& tasks);
     QString getDefaultFilePath() const;
 };

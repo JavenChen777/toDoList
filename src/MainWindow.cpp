@@ -41,6 +41,7 @@ MainWindow::MainWindow(QWidget* parent)
     , m_networkApiServer(new NetworkApiServer(this))
     , m_autoShowTimer(new QTimer(this))
     , m_autoHideTimer(new QTimer(this))
+    , m_inboxTimer(new QTimer(this))
     , m_trayIcon(new QSystemTrayIcon(this))
     , m_autoMode(false)
     , m_autoShowInterval(30)
@@ -58,6 +59,8 @@ MainWindow::MainWindow(QWidget* parent)
     loadSettings();
     loadTasks();
     updateTaskCount();
+    connect(m_inboxTimer, &QTimer::timeout, this, &MainWindow::importInbox);
+    configureInbox();
     
     // 启动 API 服务器
     if (!m_apiServer->start()) {
@@ -89,7 +92,9 @@ MainWindow::MainWindow(QWidget* parent)
 
 MainWindow::~MainWindow()
 {
-    saveTasks();
+    if (m_taskStorage->isWritable()) {
+        saveTasks();
+    }
     saveSettings();
     delete ui;
 }
@@ -229,6 +234,11 @@ void MainWindow::loadTasks()
 
 void MainWindow::saveTasks()
 {
+    if (!m_taskStorage->isWritable()) {
+        logToFile("Saving paused: task data has not been recovered.");
+        QMessageBox::warning(this, "保存已暂停", "任务数据尚未恢复，当前修改无法保存。请恢复备份后再操作。");
+        return;
+    }
     if (!m_taskStorage->saveTasks(m_taskModel->tasks())) {
         QMessageBox::warning(this, "保存错误", 
             QString("保存任务时出错: %1").arg(m_taskStorage->lastError()));
@@ -488,6 +498,51 @@ void MainWindow::onSettingsChanged()
         startAutoMode();
     } else {
         stopAutoMode();
+    }
+    configureInbox();
+}
+
+void MainWindow::configureInbox()
+{
+    QSettings settings("TodoList", "TodoListApp");
+    QString path = settings.value("inboxPath").toString().trimmed();
+    if (m_inboxPath != path) {
+        m_inboxPath = path;
+        m_inboxImporter = InboxImporter();
+        m_inboxErrorTimes.clear();
+    }
+    m_inboxTimer->stop();
+    if (!m_inboxPath.isEmpty()) {
+        m_inboxTimer->start(30000);
+        QTimer::singleShot(0, this, &MainWindow::importInbox);
+    }
+}
+
+void MainWindow::importInbox()
+{
+    if (m_inboxPath.isEmpty()) {
+        return;
+    }
+    QList<TaskItem> tasks = m_taskModel->tasks();
+    InboxImporter::Result result = m_inboxImporter.importDirectory(m_inboxPath, *m_taskStorage, tasks);
+    qint64 now = QDateTime::currentSecsSinceEpoch();
+    for (const QString& error : result.errors) {
+        if (!m_inboxErrorTimes.contains(error) || now - m_inboxErrorTimes.value(error) >= 3600) {
+            logToFile("Inbox: " + error);
+            if (m_inboxErrorTimes.size() >= 512) {
+                m_inboxErrorTimes.erase(m_inboxErrorTimes.begin());
+            }
+            m_inboxErrorTimes.insert(error, now);
+        }
+    }
+    if (result.added > 0) {
+        m_taskModel->setTasks(tasks);
+        updateTaskCount();
+        logToFile(QString("Inbox: imported %1 tasks.").arg(result.added));
+        if (m_trayIcon->isVisible()) {
+            m_trayIcon->showMessage("远程待办", QString("已导入 %1 条待办").arg(result.added),
+                                   QSystemTrayIcon::Information, 3000);
+        }
     }
 }
 

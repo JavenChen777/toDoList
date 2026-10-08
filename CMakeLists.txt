@@ -27,6 +27,7 @@ set(SOURCES
     src/TaskItem.cpp
     src/TaskModel.cpp
     src/TaskStorage.cpp
+    src/InboxImporter.cpp
     src/SettingsDialog.cpp
     src/StatsDialog.cpp
     src/ApiServer.cpp
@@ -42,6 +43,7 @@ set(HEADERS
     src/TaskItem.h
     src/TaskModel.h
     src/TaskStorage.h
+    src/InboxImporter.h
     src/SettingsDialog.h
     src/StatsDialog.h
     src/ApiServer.h
@@ -106,3 +108,23 @@ endif()
 install(TARGETS ${PROJECT_NAME}
     RUNTIME DESTINATION bin
 )
+
+option(BUILD_TESTING "Build inbox import tests (requires Qt Test)" OFF)
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(InboxImportTests tests/InboxImportTests.cpp src/TaskStorage.cpp src/TaskItem.cpp src/InboxImporter.cpp src/SettingsDialog.cpp)
+    target_include_directories(InboxImportTests PRIVATE src)
+    target_link_libraries(InboxImportTests PRIVATE Qt6::Core Qt6::Test Qt6::Widgets)
+    add_test(NAME InboxImportTests COMMAND InboxImportTests -platform offscreen)
+    if(WIN32)
+        foreach(runtime Qt6::Core Qt6::Test Qt6::Gui Qt6::Widgets)
+            add_custom_command(TARGET InboxImportTests POST_BUILD COMMAND ${CMAKE_COMMAND} -E
+                copy_if_different "$<TARGET_FILE:${runtime}>" "$<TARGET_FILE_DIR:InboxImportTests>")
+        endforeach()
+        add_custom_command(TARGET InboxImportTests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:InboxImportTests>/platforms"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
+                "$<TARGET_FILE_DIR:InboxImportTests>/platforms")
+    endif()
+endif()

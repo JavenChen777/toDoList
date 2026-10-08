@@ -8,6 +8,8 @@
 #include "TaskStorage.h"
 #include "ApiServer.h"
 #include "NetworkApiServer.h"
+#include "InboxImporter.h"
+#include <QHash>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -73,6 +75,10 @@ private:
     // 定时器
     QTimer* m_autoShowTimer;     // 自动显示定时器
     QTimer* m_autoHideTimer;     // 自动隐藏定时器
+    QTimer* m_inboxTimer;
+    InboxImporter m_inboxImporter;
+    QString m_inboxPath;
+    QHash<QString, qint64> m_inboxErrorTimes;
     
     // 系统托盘
     QSystemTrayIcon* m_trayIcon;
@@ -95,6 +101,8 @@ private:
     void saveTasks();
     void loadSettings();
     void saveSettings();
+    void configureInbox();
+    void importInbox();
     
     void startAutoMode();
     void stopAutoMode();

@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>500</width>
-    <height>400</height>
+    <height>520</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -193,8 +193,39 @@
      </layout>
     </widget>
    </item>
-   <item>
-    <spacer name="verticalSpacer">
+    <item>
+     <widget class="QGroupBox" name="inboxGroup">
+      <property name="title">
+        <string>远程待办</string>
+      </property>
+      <layout class="QHBoxLayout" name="inboxLayout">
+        <item>
+         <widget class="QLabel" name="inboxLabel">
+          <property name="text"><string>收件目录：</string></property>
+          <property name="buddy"><cstring>inboxPathLineEdit</cstring></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLineEdit" name="inboxPathLineEdit">
+          <property name="placeholderText"><string>未设置</string></property>
+          <property name="clearButtonEnabled"><bool>true</bool></property>
+          <property name="toolTip"><string>选择同步盘中的专用收件文件夹；留空停用导入</string></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="inboxBrowseButton">
+          <property name="text"><string/></property>
+          <property name="toolTip"><string>选择收件目录</string></property>
+          <property name="accessibleName"><string>选择收件目录</string></property>
+          <property name="minimumSize"><size><width>32</width><height>28</height></size></property>
+          <property name="maximumSize"><size><width>32</width><height>28</height></size></property>
+         </widget>
+        </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
      </property>

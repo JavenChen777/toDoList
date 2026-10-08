@@ -5,6 +5,7 @@
 #include <QStandardPaths>
 #include <QMessageBox>
 #include <QCoreApplication>
+#include <QStyle>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -24,6 +25,13 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(ui->resetButton, &QPushButton::clicked, this, &SettingsDialog::onResetDefaults);
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this, &SettingsDialog::onAccept);
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    ui->inboxBrowseButton->setIcon(style()->standardIcon(QStyle::SP_DirOpenIcon));
+    connect(ui->inboxBrowseButton, &QPushButton::clicked, this, [this]() {
+        QString dir = QFileDialog::getExistingDirectory(this, "选择远程待办收件目录", ui->inboxPathLineEdit->text());
+        if (!dir.isEmpty()) {
+            ui->inboxPathLineEdit->setText(dir);
+        }
+    });
     
     // 连接开机启动复选框信号
     connect(ui->autoStartCheckBox, &QCheckBox::toggled, this, [this](bool checked) {
@@ -137,7 +145,7 @@ bool SettingsDialog::setAutoStartRegistry(bool enable)
     
     if (enable) {
         // 添加开机启动
-        std::wstring path = appPath.toStdWString();
+        std::wstring path = ("\"" + appPath + "\"").toStdWString();
         result = RegSetValueExW(
             hKey,
             appName.toStdWString().c_str(),
@@ -217,6 +225,7 @@ void SettingsDialog::loadSettings()
     
     QString defaultPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/tasks.json";
     ui->dataPathLineEdit->setText(settings.value("dataPath", defaultPath).toString());
+    ui->inboxPathLineEdit->setText(settings.value("inboxPath").toString());
 }
 
 void SettingsDialog::saveSettings()
@@ -229,6 +238,7 @@ void SettingsDialog::saveSettings()
     settings.setValue("darkMode", ui->darkModeCheckBox->isChecked());
     settings.setValue("dataPath", ui->dataPathLineEdit->text());
     settings.setValue("startMinimized", ui->startMinimizedCheckBox->isChecked());
+    settings.setValue("inboxPath", ui->inboxPathLineEdit->text().trimmed());
     
     // 开机启动通过注册表管理，不需要保存到 QSettings
 }
@@ -253,6 +263,7 @@ void SettingsDialog::onAccept()
 
 void SettingsDialog::onResetDefaults()
 {
+    ui->inboxPathLineEdit->clear();
     ui->autoModeCheckBox->setChecked(false);
     ui->autoShowIntervalSpinBox->setValue(30);
     ui->autoHideDelaySpinBox->setValue(5);
