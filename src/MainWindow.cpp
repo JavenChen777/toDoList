@@ -6,6 +6,7 @@
 #include "HelpDialog.h"
 #include "TaskDelegate.h"
 #include "TaskItem.h"
+#include <QApplication>
 #include <QMessageBox>
 #include <QSettings>
 #include <QCloseEvent>
@@ -234,14 +235,27 @@ void MainWindow::loadTasks()
 
 void MainWindow::saveTasks()
 {
+    // 窗口隐藏时（托盘/API 触发）弹出模态框会让程序看起来卡死，改为日志和托盘提示
+    const bool canPrompt = isVisible();
     if (!m_taskStorage->isWritable()) {
         logToFile("Saving paused: task data has not been recovered.");
-        QMessageBox::warning(this, "保存已暂停", "任务数据尚未恢复，当前修改无法保存。请恢复备份后再操作。");
+        if (canPrompt) {
+            QMessageBox::warning(this, "保存已暂停", "任务数据尚未恢复，当前修改无法保存。请恢复备份后再操作。");
+        } else if (m_trayIcon->isVisible()) {
+            m_trayIcon->showMessage("保存已暂停", "任务数据尚未恢复，当前修改无法保存。",
+                                   QSystemTrayIcon::Warning, 5000);
+        }
         return;
     }
     if (!m_taskStorage->saveTasks(m_taskModel->tasks())) {
-        QMessageBox::warning(this, "保存错误", 
-            QString("保存任务时出错: %1").arg(m_taskStorage->lastError()));
+        logToFile("Save failed: " + m_taskStorage->lastError());
+        if (canPrompt) {
+            QMessageBox::warning(this, "保存错误",
+                QString("保存任务时出错: %1").arg(m_taskStorage->lastError()));
+        } else if (m_trayIcon->isVisible()) {
+            m_trayIcon->showMessage("保存错误", m_taskStorage->lastError(),
+                                   QSystemTrayIcon::Warning, 5000);
+        }
     }
 }
 
@@ -433,8 +447,8 @@ void MainWindow::onAutoShowTimer()
     logToFile(QString("onAutoShowTimer called - m_manualMode: %1, isVisible: %2")
         .arg(m_manualMode).arg(isVisible()));
     
-    if (!m_manualMode && !isVisible()) {
-        // 只有在窗口隐藏时才自动显示
+    if (!m_manualMode && !isVisible() && !qApp->activeModalWidget()) {
+        // 只有在窗口隐藏且没有模态对话框时才自动显示
         logToFile("Auto showing window");
         
         // 标记正在自动显示
@@ -459,6 +473,11 @@ void MainWindow::onAutoShowTimer()
 void MainWindow::onAutoHideTimer()
 {
     qDebug() << "Auto hide timer triggered, m_manualMode =" << m_manualMode;
+    // 隐藏主窗口会连带隐藏其子模态对话框，导致界面被不可见的对话框阻塞而无响应
+    if (qApp->activeModalWidget()) {
+        m_autoHideTimer->stop();
+        return;
+    }
     if (!m_manualMode) {
         qDebug() << "Hiding window";
         hideWindow();
@@ -837,9 +856,16 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
             m_manualMode = true;
             m_autoHideTimer->stop();
             
-            // 取消置顶
-            setWindowFlags(windowFlags() & ~Qt::WindowStaysOnTopHint);
-            show(); // 重新显示以应用窗口标志变化
+            // 在事件过滤器内重建原生窗口会打断当前鼠标/键盘事件，需延后执行
+            if (windowFlags() & Qt::WindowStaysOnTopHint) {
+                QTimer::singleShot(0, this, [this]() {
+                    if (!isVisible() || qApp->activeModalWidget()) {
+                        return;
+                    }
+                    setWindowFlags(windowFlags() & ~Qt::WindowStaysOnTopHint);
+                    show();
+                });
+            }
         }
     }
     return QObject::eventFilter(obj, event);
