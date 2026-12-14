@@ -43,6 +43,7 @@ MainWindow::MainWindow(QWidget* parent)
     , m_autoShowTimer(new QTimer(this))
     , m_autoHideTimer(new QTimer(this))
     , m_inboxTimer(new QTimer(this))
+    , m_saveTimer(new QTimer(this))
     , m_trayIcon(new QSystemTrayIcon(this))
     , m_autoMode(false)
     , m_autoShowInterval(30)
@@ -54,6 +55,10 @@ MainWindow::MainWindow(QWidget* parent)
     , m_forceQuit(false)
 {
     ui->setupUi(this);
+    m_saveTimer->setSingleShot(true);
+    m_saveTimer->setInterval(500);
+    connect(m_saveTimer, &QTimer::timeout, this, &MainWindow::saveTasks);
+    connect(qApp, &QCoreApplication::aboutToQuit, this, &MainWindow::flushPendingSave);
     setupUi();
     setupConnections();
     setupTrayIcon();
@@ -93,6 +98,7 @@ MainWindow::MainWindow(QWidget* parent)
 
 MainWindow::~MainWindow()
 {
+    m_saveTimer->stop();
     if (m_taskStorage->isWritable()) {
         saveTasks();
     }
@@ -155,7 +161,7 @@ void MainWindow::setupConnections()
     connect(m_taskModel, &TaskModel::taskAdded, this, &MainWindow::updateTaskCount);
     connect(m_taskModel, &TaskModel::taskRemoved, this, &MainWindow::updateTaskCount);
     connect(m_taskModel, &TaskModel::taskUpdated, this, &MainWindow::updateTaskCount);
-    connect(m_taskModel, &TaskModel::taskUpdated, this, &MainWindow::saveTasks);
+    connect(m_taskModel, &TaskModel::taskUpdated, this, &MainWindow::scheduleSave);
     
     // API 服务器信号
     connect(m_apiServer, &ApiServer::taskReceived, this, 
@@ -235,6 +241,7 @@ void MainWindow::loadTasks()
 
 void MainWindow::saveTasks()
 {
+    m_saveTimer->stop();
     // 窗口隐藏时（托盘/API 触发）弹出模态框会让程序看起来卡死，改为日志和托盘提示
     const bool canPrompt = isVisible();
     if (!m_taskStorage->isWritable()) {
@@ -257,6 +264,28 @@ void MainWindow::saveTasks()
                                    QSystemTrayIcon::Warning, 5000);
         }
     }
+}
+
+void MainWindow::scheduleSave()
+{
+    // 同步写盘（含 fsync）可能很慢，合并连续修改并移出当前事件处理
+    m_saveTimer->start();
+}
+
+void MainWindow::flushPendingSave()
+{
+    if (m_saveTimer->isActive()) {
+        saveTasks();
+    }
+}
+
+int MainWindow::nextTaskId() const
+{
+    int nextId = m_taskStorage->getNextId();
+    for (const TaskItem& task : m_taskModel->tasks()) {
+        nextId = qMax(nextId, task.id() + 1);
+    }
+    return nextId;
 }
 
 void MainWindow::loadSettings()
@@ -300,9 +329,9 @@ void MainWindow::onAddTask()
     AddTaskDialog dialog(this);
     if (dialog.exec() == QDialog::Accepted) {
         TaskItem task = dialog.getTask();
-        task.setId(m_taskStorage->getNextId());
+        task.setId(nextTaskId());
         m_taskModel->addTask(task);
-        saveTasks();
+        scheduleSave();
     }
 }
 
@@ -401,7 +430,7 @@ void MainWindow::onDeleteTask()
             m_taskModel->removeTask(row);
         }
         
-        saveTasks();
+        scheduleSave();
     }
 }
 
@@ -507,6 +536,7 @@ void MainWindow::onSettingsChanged()
     
     QString dataPath = settings.value("dataPath").toString();
     if (!dataPath.isEmpty() && dataPath != m_taskStorage->filePath()) {
+        flushPendingSave();
         m_taskStorage->setFilePath(dataPath);
         loadTasks();
     }
@@ -542,6 +572,8 @@ void MainWindow::importInbox()
     if (m_inboxPath.isEmpty()) {
         return;
     }
+    // 导入使用存储中的 nextId 和任务列表，需先落盘挂起的修改
+    flushPendingSave();
     QList<TaskItem> tasks = m_taskModel->tasks();
     InboxImporter::Result result = m_inboxImporter.importDirectory(m_inboxPath, *m_taskStorage, tasks);
     qint64 now = QDateTime::currentSecsSinceEpoch();
@@ -823,7 +855,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
 void MainWindow::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::WindowStateChange) {
-        if (isMinimized() && m_trayIcon->isVisible()) {
+        if (isMinimized() && m_trayIcon->isVisible() && !qApp->activeModalWidget()) {
             hide();
             event->ignore();
             
@@ -881,7 +913,7 @@ void MainWindow::onTaskReceivedFromApi(const QString& title, const QString& desc
 {
     // 创建新任务
     TaskItem task;
-    task.setId(m_taskStorage->getNextId());
+    task.setId(nextTaskId());
     task.setTitle(title);
     task.setDescription(description);
     task.setCategory(category);
@@ -905,8 +937,7 @@ void MainWindow::onTaskReceivedFromApi(const QString& title, const QString& desc
     // 添加到模型
     m_taskModel->addTask(task);
     
-    // 保存
-    saveTasks();
+    scheduleSave();
     
     // 显示通知
     if (m_trayIcon->isVisible()) {

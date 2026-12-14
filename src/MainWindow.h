@@ -76,6 +76,7 @@ private:
     QTimer* m_autoShowTimer;     // 自动显示定时器
     QTimer* m_autoHideTimer;     // 自动隐藏定时器
     QTimer* m_inboxTimer;
+    QTimer* m_saveTimer;
     InboxImporter m_inboxImporter;
     QString m_inboxPath;
     QHash<QString, qint64> m_inboxErrorTimes;
@@ -99,6 +100,9 @@ private:
     void setupTrayIcon();
     void loadTasks();
     void saveTasks();
+    void scheduleSave();
+    void flushPendingSave();
+    int nextTaskId() const;
     void loadSettings();
     void saveSettings();
     void configureInbox();
