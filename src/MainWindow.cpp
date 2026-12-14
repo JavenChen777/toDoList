@@ -20,6 +20,7 @@
 #include <QDateTime>
 #include <QStandardPaths>
 #include <QDir>
+#include <QFileInfo>
 #include <algorithm>
 
 // 简单的日志函数
@@ -39,7 +40,7 @@ MainWindow::MainWindow(QWidget* parent)
     , ui(new Ui::MainWindow)
     , m_taskModel(new TaskModel(this))
     , m_taskStorage(new TaskStorage())
-    , m_memoStorage(new MemoStorage())
+    , m_memoStorage(new MemoStorage(QSettings("TodoList", "TodoListApp").value("memoPath").toString()))
     , m_apiServer(new ApiServer(this))
     , m_networkApiServer(new NetworkApiServer(this))
     , m_autoShowTimer(new QTimer(this))
@@ -600,6 +601,27 @@ void MainWindow::onSettingsChanged()
         flushPendingSave();
         m_taskStorage->setFilePath(dataPath);
         loadTasks();
+    }
+    
+    QString memoPath = settings.value("memoPath").toString().trimmed();
+    if (memoPath.isEmpty()) {
+        memoPath = MemoStorage::defaultPath();
+    }
+    if (QDir::cleanPath(QDir::fromNativeSeparators(memoPath)) != QDir::cleanPath(m_memoStorage->dbPath())) {
+        const QString oldPath = m_memoStorage->dbPath();
+        delete m_memoStorage; // 关闭连接，使 WAL 内容合并回主库
+        m_memoStorage = nullptr;
+        // 新位置没有数据库时，复制旧库过去（旧文件保留）
+        if (!QFile::exists(memoPath) && QFile::exists(oldPath)) {
+            QDir().mkpath(QFileInfo(memoPath).absolutePath());
+            if (!QFile::copy(oldPath, memoPath)) {
+                QMessageBox::warning(this, "备忘录", "复制原备忘录数据库到新位置失败，将使用新的空数据库。");
+            }
+        }
+        m_memoStorage = new MemoStorage(memoPath);
+        if (!m_memoStorage->isOpen()) {
+            QMessageBox::warning(this, "备忘录", "新位置的数据库打开失败: " + m_memoStorage->lastError());
+        }
     }
     
     applyTheme(darkMode);

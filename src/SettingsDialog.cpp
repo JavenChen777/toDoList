@@ -4,6 +4,7 @@
 #include <QFileDialog>
 #include <QStandardPaths>
 #include <QMessageBox>
+#include <QFileInfo>
 #include <QCoreApplication>
 #include <QStyle>
 
@@ -22,6 +23,13 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     loadSettings();
     
     connect(ui->browseButton, &QPushButton::clicked, this, &SettingsDialog::onBrowseDataPath);
+    connect(ui->memoBrowseButton, &QPushButton::clicked, this, [this]() {
+        QString dir = QFileDialog::getExistingDirectory(this, "选择备忘录数据库存储目录",
+            QFileInfo(ui->memoPathLineEdit->text()).absolutePath(), QFileDialog::ShowDirsOnly);
+        if (!dir.isEmpty()) {
+            ui->memoPathLineEdit->setText(dir + "/memos.db");
+        }
+    });
     connect(ui->resetButton, &QPushButton::clicked, this, &SettingsDialog::onResetDefaults);
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this, &SettingsDialog::onAccept);
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -225,6 +233,9 @@ void SettingsDialog::loadSettings()
     
     QString defaultPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/tasks.json";
     ui->dataPathLineEdit->setText(settings.value("dataPath", defaultPath).toString());
+    QString defaultMemoPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/memos.db";
+    QString memoPath = settings.value("memoPath").toString();
+    ui->memoPathLineEdit->setText(memoPath.isEmpty() ? defaultMemoPath : memoPath);
     ui->inboxPathLineEdit->setText(settings.value("inboxPath").toString());
 }
 
@@ -237,6 +248,7 @@ void SettingsDialog::saveSettings()
     settings.setValue("autoHideDelay", ui->autoHideDelaySpinBox->value());
     settings.setValue("darkMode", ui->darkModeCheckBox->isChecked());
     settings.setValue("dataPath", ui->dataPathLineEdit->text());
+    settings.setValue("memoPath", ui->memoPathLineEdit->text());
     settings.setValue("startMinimized", ui->startMinimizedCheckBox->isChecked());
     settings.setValue("inboxPath", ui->inboxPathLineEdit->text().trimmed());
     
@@ -271,4 +283,5 @@ void SettingsDialog::onResetDefaults()
     
     QString defaultPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/tasks.json";
     ui->dataPathLineEdit->setText(defaultPath);
+    ui->memoPathLineEdit->setText(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/memos.db");
 }

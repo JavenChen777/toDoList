@@ -190,6 +190,31 @@
         </item>
        </layout>
       </item>
+      <item>
+       <widget class="QLabel" name="memoPathLabel">
+        <property name="text">
+         <string>备忘录数据库路径：</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="memoPathLayout">
+        <item>
+         <widget class="QLineEdit" name="memoPathLineEdit">
+          <property name="readOnly">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="memoBrowseButton">
+          <property name="text">
+           <string>浏览...</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
      </layout>
     </widget>
    </item>

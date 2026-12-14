@@ -34,6 +34,8 @@ public:
     MemoStorage& operator=(const MemoStorage&) = delete;
 
     bool isOpen() const { return m_open; }
+    QString dbPath() const { return m_dbPath; }
+    static QString defaultPath();
     QString lastError() const { return m_lastError; }
 
     // 返回新记录 ID，失败返回 -1

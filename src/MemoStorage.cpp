@@ -4,6 +4,7 @@
 #include <QSqlError>
 #include <QStandardPaths>
 #include <QDir>
+#include <QFileInfo>
 #include <QUuid>
 #include <QDebug>
 
@@ -20,16 +21,16 @@ QString escapeLike(const QString& text)
 }
 }
 
+QString MemoStorage::defaultPath()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath("memos.db");
+}
+
 MemoStorage::MemoStorage(const QString& dbPath)
     : m_connectionName("memo_" + QUuid::createUuid().toString(QUuid::WithoutBraces))
-    , m_dbPath(dbPath)
+    , m_dbPath(dbPath.trimmed().isEmpty() ? defaultPath() : QDir::fromNativeSeparators(dbPath.trimmed()))
 {
-    if (m_dbPath.isEmpty()) {
-        QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-        QDir().mkpath(dir);
-        m_dbPath = QDir(dir).filePath("memos.db");
-    }
-
+    QDir().mkpath(QFileInfo(m_dbPath).absolutePath());
     if (!QSqlDatabase::isDriverAvailable("QSQLITE")) {
         m_lastError = "SQLite driver not available";
         return;
