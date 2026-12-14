@@ -9,6 +9,7 @@
 #include "ApiServer.h"
 #include "NetworkApiServer.h"
 #include "InboxImporter.h"
+#include "MemoStorage.h"
 #include <QHash>
 
 QT_BEGIN_NAMESPACE
@@ -39,6 +40,8 @@ private slots:
     void onViewCompleted();
     void onShowStats();
     void onShowSettings();
+    void onShowMemo();
+    void onTaskContextMenu(const QPoint& pos);
     
     // 任务操作
     void onTaskDoubleClicked(const QModelIndex& index);
@@ -69,6 +72,7 @@ private:
     Ui::MainWindow* ui;
     TaskModel* m_taskModel;
     TaskStorage* m_taskStorage;
+    MemoStorage* m_memoStorage;
     ApiServer* m_apiServer;
     NetworkApiServer* m_networkApiServer;
     

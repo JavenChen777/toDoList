@@ -204,6 +204,7 @@
     </property>
     <addaction name="actionViewCompleted"/>
     <addaction name="actionStats"/>
+    <addaction name="actionMemo"/>
    </widget>
    <widget class="QMenu" name="menuSettings">
     <property name="title">
@@ -238,6 +239,7 @@
    <addaction name="separator"/>
    <addaction name="actionViewCompleted"/>
    <addaction name="actionStats"/>
+   <addaction name="actionMemo"/>
    <addaction name="separator"/>
    <addaction name="actionSettings"/>
    <addaction name="separator"/>
@@ -267,6 +269,17 @@
   <action name="actionStats">
    <property name="text">
     <string>统计</string>
+   </property>
+  </action>
+  <action name="actionMemo">
+   <property name="text">
+    <string>备忘录</string>
+   </property>
+   <property name="toolTip">
+    <string>打开备忘录</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+M</string>
    </property>
   </action>
   <action name="actionSettings">

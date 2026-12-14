@@ -4,6 +4,7 @@
 #include "SettingsDialog.h"
 #include "StatsDialog.h"
 #include "HelpDialog.h"
+#include "MemoDialog.h"
 #include "TaskDelegate.h"
 #include "TaskItem.h"
 #include <QApplication>
@@ -38,6 +39,7 @@ MainWindow::MainWindow(QWidget* parent)
     , ui(new Ui::MainWindow)
     , m_taskModel(new TaskModel(this))
     , m_taskStorage(new TaskStorage())
+    , m_memoStorage(new MemoStorage())
     , m_apiServer(new ApiServer(this))
     , m_networkApiServer(new NetworkApiServer(this))
     , m_autoShowTimer(new QTimer(this))
@@ -103,6 +105,7 @@ MainWindow::~MainWindow()
         saveTasks();
     }
     saveSettings();
+    delete m_memoStorage;
     delete ui;
 }
 
@@ -122,6 +125,7 @@ void MainWindow::setupUi()
     ui->taskListView->setItemDelegate(new TaskDelegate(this));
     ui->taskListView->setEditTriggers(QAbstractItemView::NoEditTriggers);
     ui->taskListView->setSelectionMode(QAbstractItemView::ExtendedSelection); // 支持多选
+    ui->taskListView->setContextMenuPolicy(Qt::CustomContextMenu);
     
     // 设置工具栏图标大小
     ui->mainToolBar->setIconSize(QSize(24, 24));
@@ -137,6 +141,7 @@ void MainWindow::setupConnections()
     connect(ui->actionViewCompleted, &QAction::triggered, this, &MainWindow::onViewCompleted);
     connect(ui->actionStats, &QAction::triggered, this, &MainWindow::onShowStats);
     connect(ui->actionSettings, &QAction::triggered, this, &MainWindow::onShowSettings);
+    connect(ui->actionMemo, &QAction::triggered, this, &MainWindow::onShowMemo);
     connect(ui->actionDeleteTask, &QAction::triggered, this, &MainWindow::onDeleteTask);
     connect(ui->actionHelp, &QAction::triggered, this, &MainWindow::onShowHelp);
     disconnect(ui->actionExit, nullptr, this, nullptr);
@@ -144,6 +149,7 @@ void MainWindow::setupConnections()
     
     // 列表视图
     connect(ui->taskListView, &QListView::doubleClicked, this, &MainWindow::onTaskDoubleClicked);
+    connect(ui->taskListView, &QWidget::customContextMenuRequested, this, &MainWindow::onTaskContextMenu);
     
     // 搜索框
     connect(ui->searchLineEdit, &QLineEdit::textChanged, this, &MainWindow::onSearchTextChanged);
@@ -365,6 +371,61 @@ void MainWindow::onShowSettings()
     
     if (dialog.exec() == QDialog::Accepted) {
         onSettingsChanged();
+    }
+}
+
+void MainWindow::onShowMemo()
+{
+    MemoDialog dialog(m_memoStorage, this);
+    dialog.exec();
+}
+
+void MainWindow::onTaskContextMenu(const QPoint& pos)
+{
+    QModelIndex index = ui->taskListView->indexAt(pos);
+    if (!index.isValid())
+        return;
+
+    if (!ui->taskListView->selectionModel()->isSelected(index)) {
+        ui->taskListView->setCurrentIndex(index);
+    }
+
+    QMenu menu(this);
+    QAction* addMemoAction = menu.addAction("添加到备忘录");
+    if (menu.exec(ui->taskListView->viewport()->mapToGlobal(pos)) != addMemoAction)
+        return;
+
+    int added = 0;
+    QString lastError;
+    for (const QModelIndex& idx : ui->taskListView->selectionModel()->selectedIndexes()) {
+        TaskItem task = m_taskModel->getTask(idx.row());
+        MemoItem memo;
+        memo.title = task.title();
+        memo.sourceTaskId = task.id();
+        memo.memoDate = QDateTime::currentDateTime();
+
+        QStringList lines;
+        if (!task.description().isEmpty())
+            lines << task.description();
+        if (!task.category().isEmpty())
+            lines << QString("分类: %1").arg(task.category());
+        if (task.dueDate().isValid())
+            lines << QString("截止: %1").arg(task.dueDate().toString("yyyy-MM-dd HH:mm"));
+        if (!task.tags().isEmpty())
+            lines << QString("标签: %1").arg(task.tags().join(", "));
+        memo.content = lines.join("\n");
+
+        if (m_memoStorage->addMemo(memo) >= 0) {
+            ++added;
+        } else {
+            lastError = m_memoStorage->lastError();
+        }
+    }
+
+    if (!lastError.isEmpty()) {
+        QMessageBox::warning(this, "备忘录", "添加失败: " + lastError);
+    } else {
+        ui->statusBar->showMessage(QString("已添加 %1 条到备忘录").arg(added), 3000);
     }
 }
 
