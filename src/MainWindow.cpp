@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <algorithm>
+#include <memory>
 
 // 简单的日志函数
 void logToFile(const QString& message) {
@@ -101,6 +102,9 @@ MainWindow::MainWindow(QWidget* parent)
 
 MainWindow::~MainWindow()
 {
+    if (m_inboxThread) {
+        m_inboxThread->wait();
+    }
     m_saveTimer->stop();
     if (m_taskStorage->isWritable()) {
         saveTasks();
@@ -642,6 +646,7 @@ void MainWindow::configureInbox()
         m_inboxPath = path;
         m_inboxImporter = InboxImporter();
         m_inboxErrorTimes.clear();
+        ++m_inboxGeneration;
     }
     m_inboxTimer->stop();
     if (!m_inboxPath.isEmpty()) {
@@ -652,13 +657,47 @@ void MainWindow::configureInbox()
 
 void MainWindow::importInbox()
 {
-    if (m_inboxPath.isEmpty()) {
+    if (m_inboxPath.isEmpty() || m_inboxThread) {
+        return;
+    }
+    if (!m_taskStorage->isWritable()) {
+        QList<TaskItem> tasks = m_taskModel->tasks();
+        reportInboxResult(m_inboxImporter.importDirectory(m_inboxPath, *m_taskStorage, tasks), tasks);
+        return;
+    }
+    // 文件读取放到后台线程，避免大量待导入文件时界面无响应
+    const quint64 generation = m_inboxGeneration;
+    QThread* thread = QThread::create([this, generation, importer = m_inboxImporter,
+                                       path = m_inboxPath, known = m_taskStorage->importedIds()]() {
+        auto scan = std::make_shared<InboxImporter::Scan>(importer.scan(path, known));
+        QMetaObject::invokeMethod(this, [this, scan, generation]() {
+            onInboxScanned(*scan, generation);
+        }, Qt::QueuedConnection);
+    });
+    thread->setParent(this);
+    m_inboxThread = thread;
+    thread->start();
+}
+
+void MainWindow::onInboxScanned(const InboxImporter::Scan& scan, quint64 generation)
+{
+    if (m_inboxThread) {
+        m_inboxThread->wait();
+        m_inboxThread->deleteLater();
+        m_inboxThread = nullptr;
+    }
+    if (generation != m_inboxGeneration || m_inboxPath.isEmpty()) {
+        QTimer::singleShot(0, this, &MainWindow::importInbox);
         return;
     }
     // 导入使用存储中的 nextId 和任务列表，需先落盘挂起的修改
     flushPendingSave();
     QList<TaskItem> tasks = m_taskModel->tasks();
-    InboxImporter::Result result = m_inboxImporter.importDirectory(m_inboxPath, *m_taskStorage, tasks);
+    reportInboxResult(m_inboxImporter.commit(scan, *m_taskStorage, tasks), tasks);
+}
+
+void MainWindow::reportInboxResult(const InboxImporter::Result& result, const QList<TaskItem>& tasks)
+{
     qint64 now = QDateTime::currentSecsSinceEpoch();
     for (const QString& error : result.errors) {
         if (!m_inboxErrorTimes.contains(error) || now - m_inboxErrorTimes.value(error) >= 3600) {

@@ -56,14 +56,13 @@ QString validateTask(const QJsonObject& object)
 }
 }
 
-InboxImporter::Result InboxImporter::importDirectory(const QString& directory, TaskStorage& storage, QList<TaskItem>& tasks)
+InboxImporter::Scan InboxImporter::scan(const QString& directory, QSet<QString> knownIds) const
 {
-    Result result;
+    Scan result;
+    result.directory = m_directory;
+    result.lastFile = m_lastFile;
+    result.seen = m_seen;
     if (directory.trimmed().isEmpty()) {
-        return result;
-    }
-    if (!storage.isWritable()) {
-        result.errors.append(QStringLiteral("Inbox import paused: recover the task database first."));
         return result;
     }
     QDir dir(directory);
@@ -71,35 +70,32 @@ InboxImporter::Result InboxImporter::importDirectory(const QString& directory, T
         result.errors.append(QStringLiteral("Inbox directory unavailable: %1").arg(directory));
         return result;
     }
-    if (m_directory != dir.absolutePath()) {
-        m_directory = dir.absolutePath();
-        m_lastFile.clear();
-        m_seen.clear();
+    if (result.directory != dir.absolutePath()) {
+        result.directory = dir.absolutePath();
+        result.lastFile.clear();
+        result.seen.clear();
     }
     QFileInfoList infos = dir.entryInfoList({"*.json"}, QDir::Files | QDir::NoSymLinks);
     std::sort(infos.begin(), infos.end(), [](const QFileInfo& a, const QFileInfo& b) {
         return a.fileName() < b.fileName();
     });
     if (infos.isEmpty()) {
-        m_lastFile.clear();
-        m_seen.clear();
+        result.lastFile.clear();
+        result.seen.clear();
         return result;
     }
     QHash<QString, SeenFile> seen;
-    auto next = std::upper_bound(infos.begin(), infos.end(), m_lastFile,
+    auto next = std::upper_bound(infos.begin(), infos.end(), result.lastFile,
         [](const QString& name, const QFileInfo& info) { return name < info.fileName(); });
     int start = next == infos.end() ? 0 : int(next - infos.begin());
-    QList<TaskItem> candidates = tasks;
-    QSet<QString> knownIds = storage.importedIds();
     QSet<QString> newIds;
     QHash<QString, QJsonObject> batchObjects;
-    QHash<QString, SeenFile> pendingSeen;
+    QHash<QString, SeenFile>& pendingSeen = result.pendingSeen;
     qint64 bytesRead = 0;
     int filesRead = 0;
-    int nextId = storage.getNextId();
     for (const QFileInfo& info : infos) {
-        auto cached = m_seen.constFind(info.fileName());
-        if (cached != m_seen.constEnd() && cached->size == info.size()
+        auto cached = result.seen.constFind(info.fileName());
+        if (cached != result.seen.constEnd() && cached->size == info.size()
             && cached->modified == info.lastModified() && knownIds.contains(cached->sourceId)) {
             seen.insert(info.fileName(), *cached);
         }
@@ -110,7 +106,7 @@ InboxImporter::Result InboxImporter::importDirectory(const QString& directory, T
         if (seen.contains(name)) {
             continue;
         }
-        m_lastFile = name;
+        result.lastFile = name;
         ++filesRead;
         QFile file(info.filePath());
         if (!file.open(QIODevice::ReadOnly)) {
@@ -149,10 +145,39 @@ InboxImporter::Result InboxImporter::importDirectory(const QString& directory, T
             }
             continue;
         }
+        knownIds.insert(sourceId);
+        newIds.insert(sourceId);
+        batchObjects.insert(sourceId, object);
+        result.entries.append({name, seenFile, object});
+    }
+    result.seen = seen;
+    return result;
+}
+
+InboxImporter::Result InboxImporter::commit(const Scan& scan, TaskStorage& storage, QList<TaskItem>& tasks)
+{
+    Result result;
+    result.errors = scan.errors;
+    m_directory = scan.directory;
+    m_lastFile = scan.lastFile;
+    m_seen = scan.seen;
+
+    QHash<QString, SeenFile> pendingSeen = scan.pendingSeen;
+    QList<TaskItem> candidates = tasks;
+    QSet<QString> knownIds = storage.importedIds();
+    QSet<QString> newIds;
+    int nextId = storage.getNextId();
+    for (const Scan::Entry& entry : scan.entries) {
+        QString sourceId = entry.seenFile.sourceId;
+        if (knownIds.contains(sourceId)) {
+            pendingSeen.insert(entry.fileName, entry.seenFile);
+            continue;
+        }
         if (nextId == std::numeric_limits<int>::max()) {
             result.errors.append(QStringLiteral("Task ID limit reached."));
             break;
         }
+        const QJsonObject& object = entry.object;
         TaskItem task(nextId++, object.value("title").toString(), object.value("description").toString());
         task.setCategory(object.value("category").toString());
         task.setPriority(object.value("priority").toInt(3));
@@ -168,19 +193,29 @@ InboxImporter::Result InboxImporter::importDirectory(const QString& directory, T
         candidates.append(task);
         knownIds.insert(sourceId);
         newIds.insert(sourceId);
-        batchObjects.insert(sourceId, object);
-        pendingSeen.insert(name, seenFile);
+        pendingSeen.insert(entry.fileName, entry.seenFile);
     }
     if (!newIds.isEmpty()) {
         if (!storage.saveImportedTasks(candidates, newIds)) {
-            m_seen = seen;
             result.errors.append(QStringLiteral("Inbox save failed; files retained for retry: %1").arg(storage.lastError()));
             return result;
         }
         tasks = candidates;
         result.added = int(newIds.size());
     }
-    seen.insert(pendingSeen);
-    m_seen = seen;
+    m_seen.insert(pendingSeen);
     return result;
+}
+
+InboxImporter::Result InboxImporter::importDirectory(const QString& directory, TaskStorage& storage, QList<TaskItem>& tasks)
+{
+    if (directory.trimmed().isEmpty()) {
+        return {};
+    }
+    if (!storage.isWritable()) {
+        Result result;
+        result.errors.append(QStringLiteral("Inbox import paused: recover the task database first."));
+        return result;
+    }
+    return commit(scan(directory, storage.importedIds()), storage, tasks);
 }

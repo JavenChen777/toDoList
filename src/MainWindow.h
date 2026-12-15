@@ -11,6 +11,8 @@
 #include "InboxImporter.h"
 #include "MemoStorage.h"
 #include <QHash>
+#include <QPointer>
+#include <QThread>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -82,6 +84,8 @@ private:
     QTimer* m_inboxTimer;
     QTimer* m_saveTimer;
     InboxImporter m_inboxImporter;
+    QPointer<QThread> m_inboxThread;
+    quint64 m_inboxGeneration = 0;
     QString m_inboxPath;
     QHash<QString, qint64> m_inboxErrorTimes;
     
@@ -111,6 +115,8 @@ private:
     void saveSettings();
     void configureInbox();
     void importInbox();
+    void onInboxScanned(const InboxImporter::Scan& scan, quint64 generation);
+    void reportInboxResult(const InboxImporter::Result& result, const QList<TaskItem>& tasks);
     
     void startAutoMode();
     void stopAutoMode();

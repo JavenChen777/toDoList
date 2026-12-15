@@ -112,6 +112,12 @@ if(WIN32)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:Qt6::QSQLiteDriverPlugin>"
                 "$<TARGET_FILE_DIR:${PROJECT_NAME}>/sqldrivers")
     endif()
+    # 构建后自动部署 Qt 运行时 DLL（避免缺少 Qt6Sql.dll 等）
+    if(TARGET Qt6::windeployqt)
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime
+                "$<TARGET_FILE:${PROJECT_NAME}>")
+    endif()
 endif()
 
 # 安装规则
